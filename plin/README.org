@@ -1,0 +1,440 @@
+#+TITLE: Plin
+#+OPTIONS: author:nil toc:2
+
+* What is Plin
+
+Plin is a data-driven plugin architecture for JavaScript applications. It integrates the =pluggable= and =injectable= libraries to provide a robust plugin system with dependency injection.
+
+Plin enables you to build *Modular Monoliths* - applications where modules are loosely coupled through Inversion of Control (IoC) and Dependency Injection (DI), while the entire application structure is modeled as immutable data.
+
+** Core Concepts
+
+- *Plugin*: A map defining a unit of functionality. It can define *Beans* (internal logic) and *Extensions* (hooks for other plugins), and make *Contributions* to other plugins.
+- *Bean*: A component managed by the dependency injection container. Beans can be values, functions, or any JavaScript object.
+- *Extension*: A named hook defined by a plugin that allows other plugins to contribute data or logic.
+- *Contribution*: Data provided by a plugin to satisfy an extension defined by another plugin.
+
+* Installation
+
+#+BEGIN_SRC bash
+npm install plin
+#+END_SRC
+
+* Quick Start
+
+#+BEGIN_SRC javascript
+import { plugin, loadPlugins } from 'plin';
+
+// Define a plugin with beans
+const myPlugin = plugin({
+  id: 'my-plugin',
+  beans: {
+    greeting: 'Hello',
+    name: 'World',
+    message: [(g, n) => `${g}, ${n}!`, '@greeting', '@name']
+  }
+});
+
+// Load plugins and create the container
+const container = loadPlugins([myPlugin]);
+
+console.log(container.message); // "Hello, World!"
+#+END_SRC
+
+* Running the Examples
+
+Plin includes two example applications demonstrating the plugin architecture:
+
+** Server Example (Node.js)
+
+A simple HTTP server built with plugins for configuration, routing, and server setup.
+
+#+BEGIN_SRC bash
+# From the plin directory, run:
+npm run example:server
+#+END_SRC
+
+This starts a server at http://localhost:3000 with the following routes:
+- =GET /= - Welcome page
+- =GET /api/hello= - JSON greeting
+- =GET /api/time= - Current server time
+
+** Browser Example (React)
+
+A React application with a plugin-based shell and multiple page plugins.
+
+#+BEGIN_SRC bash
+# First, install the browser example dependencies:
+npm run example:browser:install
+
+# Then start the development server:
+npm run example:browser
+#+END_SRC
+
+This starts a Vite dev server (usually at http://localhost:5173) with:
+- A navigation shell provided by the =app-shell= plugin
+- Home, About, and Counter pages contributed by separate plugins
+- Each page is a plugin that contributes to the =pages= extension point
+
+** Example Structure
+
+#+BEGIN_SRC
+examples/
+├── server/
+│   ├── index.js              # Entry point
+│   └── plugins/
+│       ├── config.js         # Configuration values
+│       ├── routes.js         # Route definitions + extension point
+│       └── server.js         # HTTP server + boot-fn
+│
+└── browser/
+    ├── index.html            # HTML template
+    ├── index.jsx             # Entry point
+    ├── vite.config.js        # Vite configuration
+    └── plugins/
+        ├── app-shell.jsx     # Shell component + pages extension
+        ├── home-page.jsx     # Home page contribution
+        ├── about-page.jsx    # About page contribution
+        ├── counter-page.jsx  # Counter page contribution
+        └── boot.jsx          # React mounting + boot-fn
+#+END_SRC
+
+* The Two-Phase Boot Process
+
+Plin operates in two distinct phases:
+
+** 1. The Pluggable Phase (Wiring & Resolution)
+
+- *Input*: A list of Plugin Maps
+- *Process*:
+  - *Topological Sort*: Resolves the Dependency Acyclic Graph (DAG) based on the =deps= array of each plugin
+  - *Extension Aggregation*: Iterates through the graph, collecting contributions to extension points
+- *Output*: A flat map of "Bean Definitions"
+
+** 2. The Injectable Phase (Instantiation)
+
+- *Input*: The map of Bean Definitions
+- *Process*:
+  - *Container Construction*: Creates a DI container
+  - *Injection*: Dependencies are resolved and injected into functions via arguments
+- *Output*: A running system where components hold references to their dependencies
+
+* Plugin Definition
+
+A plugin is defined using the =plugin()= function:
+
+#+BEGIN_SRC javascript
+import { plugin } from 'plin';
+
+const myPlugin = plugin({
+  // Unique identifier (auto-generated if omitted)
+  id: 'my-plugin',
+  
+  // Documentation string
+  doc: 'My awesome plugin',
+  
+  // Dependencies on other plugins
+  deps: [otherPlugin],
+  
+  // Bean definitions
+  beans: {
+    myService: [createService, '@config'],
+    config: { host: 'localhost', port: 3000 }
+  },
+  
+  // Extension points this plugin defines
+  extensions: [{
+    key: 'routes',
+    doc: 'Route definitions',
+    handler: collectAll('allRoutes')
+  }],
+  
+  // Contributions to other plugins' extensions
+  contributions: {
+    routes: ['/home', '/about']
+  }
+});
+#+END_SRC
+
+* Bean Definition Syntax
+
+Plin supports several formats for defining beans:
+
+** Simple Values
+
+Any value that isn't a special format is treated as a literal:
+
+#+BEGIN_SRC javascript
+beans: {
+  appName: 'My App',
+  maxRetries: 3,
+  debug: true,
+  settings: { timeout: 5000 }
+}
+#+END_SRC
+
+** Bean References with @
+
+Use the =@= prefix to reference another bean:
+
+#+BEGIN_SRC javascript
+beans: {
+  baseUrl: 'https://api.example.com',
+  apiUrl: '@baseUrl'  // alias to baseUrl
+}
+#+END_SRC
+
+** Function Constructors
+
+Use an array with a function as the first element. Arguments starting with =@= are bean references:
+
+#+BEGIN_SRC javascript
+beans: {
+  host: 'localhost',
+  port: 3000,
+  // createServer receives the resolved values of host and port
+  server: [createServer, '@host', '@port']
+}
+#+END_SRC
+
+** Literal Values with =
+
+Use =['=', value]= to explicitly mark a value as literal:
+
+#+BEGIN_SRC javascript
+beans: {
+  // Store the function itself, don't call it
+  myFunction: ['=', () => 'hello'],
+  // Store an array as-is
+  myArray: ['=', [1, 2, 3]]
+}
+#+END_SRC
+
+** Partial Application with ?
+
+Use =?= as a placeholder to create partially applied functions:
+
+#+BEGIN_SRC javascript
+beans: {
+  greeting: 'Hello',
+  // Returns a function that takes a name parameter
+  greet: [(g, name) => `${g}, ${name}!`, '@greeting', '?']
+}
+
+// Usage:
+container.greet('World'); // "Hello, World!"
+#+END_SRC
+
+* Extensions
+
+Extensions allow plugins to define hooks that other plugins can contribute to.
+
+** Defining an Extension
+
+#+BEGIN_SRC javascript
+const myPlugin = plugin({
+  id: 'my-plugin',
+  extensions: [{
+    key: 'menuItems',
+    doc: 'Menu items to display in the navigation',
+    handler: collectAll('allMenuItems'),
+    validate: (val) => Array.isArray(val) ? null : 'must be an array'
+  }],
+  // This plugin can also contribute to its own extension
+  menuItems: [{ label: 'Home', path: '/' }]
+});
+#+END_SRC
+
+** Contributing to an Extension
+
+#+BEGIN_SRC javascript
+const anotherPlugin = plugin({
+  id: 'another-plugin',
+  // Contribute via root-level key (with deprecation warning)
+  menuItems: [{ label: 'About', path: '/about' }],
+  
+  // Or via contributions (preferred)
+  contributions: {
+    menuItems: [{ label: 'Contact', path: '/contact' }]
+  }
+});
+#+END_SRC
+
+** Extension Handlers
+
+Plin provides helper functions for common extension patterns:
+
+- =collectLast(beanKey)=: Keeps only the last contributed value (LIFO)
+- =collectAll(beanKey)=: Flattens all contributions into an array
+- =collectData(beanKey)=: Like =collectAll= but optimized for static data
+
+* Bean Redefinitions
+
+Bean redefinitions allow you to wrap existing beans without replacing them entirely:
+
+#+BEGIN_SRC javascript
+const originalPlugin = plugin({
+  id: 'original',
+  beans: {
+    // Store the function as a literal
+    myService: ['=', () => 'original']
+  }
+});
+
+const wrapperPlugin = plugin({
+  id: 'wrapper',
+  'bean-redefs': {
+    // 'orig' is a placeholder that references the original bean
+    myService: [(origFn) => () => `wrapped:${origFn()}`, 'orig']
+  }
+});
+
+const container = loadPlugins([originalPlugin, wrapperPlugin]);
+container.myService(); // "wrapped:original"
+#+END_SRC
+
+** Custom Placeholder
+
+You can use a custom placeholder name:
+
+#+BEGIN_SRC javascript
+'bean-redefs': {
+  myService: {
+    spec: [(original) => () => `wrapped:${original()}`, 'originalService'],
+    placeholder: 'originalService'
+  }
+}
+#+END_SRC
+
+** Chained Redefinitions
+
+Multiple plugins can chain-wrap the same bean:
+
+#+BEGIN_SRC javascript
+const wrap1 = plugin({
+  id: 'wrap1',
+  'bean-redefs': { myService: [wrapFn1, 'orig'] }
+});
+
+const wrap2 = plugin({
+  id: 'wrap2',
+  'bean-redefs': { myService: [wrapFn2, 'orig'] }
+});
+
+// Result: wrap2(wrap1(original))
+#+END_SRC
+
+* Interface/Implementation Pattern
+
+Plin encourages separating interfaces from implementations:
+
+#+BEGIN_SRC javascript
+// Interface plugin - defines the contract
+const iAuthPlugin = plugin({
+  id: 'i-auth',
+  beans: {
+    'i-auth/service': ['=', {
+      login: () => { throw new Error('Not implemented'); },
+      logout: () => { throw new Error('Not implemented'); }
+    }]
+  }
+});
+
+// Implementation plugin - provides the logic
+const pAuthFirebase = plugin({
+  id: 'p-auth-firebase',
+  deps: [iAuthPlugin],
+  beans: {
+    'i-auth/service': ['=', {
+      login: (email, password) => firebase.auth().signIn(email, password),
+      logout: () => firebase.auth().signOut()
+    }]
+  }
+});
+
+// Consumer plugin - uses the interface
+const consumerPlugin = plugin({
+  id: 'consumer',
+  deps: [iAuthPlugin],
+  beans: {
+    loginHandler: [(authService) => {
+      return (email, password) => authService.login(email, password);
+    }, '@i-auth/service']
+  }
+});
+#+END_SRC
+
+* API Reference
+
+** =plugin(pluginDef)=
+
+Creates a validated plugin definition.
+
+| Parameter | Type | Description |
+|-----------+--------+-------------|
+| =id= | string | Unique plugin identifier (auto-generated if omitted) |
+| =doc= | string | Documentation string |
+| =deps= | array | Array of plugin dependencies |
+| =beans= | object | Map of bean definitions |
+| =extensions= | array | Array of extension definitions |
+| =contributions= | object | Map of contributions to extensions |
+| =bean-redefs= | object | Map of bean redefinitions |
+
+** =loadPlugins(plugins)=
+
+Loads plugins and creates the DI container.
+
+#+BEGIN_SRC javascript
+const container = loadPlugins([plugin1, plugin2, plugin3]);
+#+END_SRC
+
+** =collectLast(beanKey)=
+
+Extension handler that keeps only the last contributed value.
+
+** =collectAll(beanKey)=
+
+Extension handler that collects all contributions into an array.
+
+** =collectData(beanKey)=
+
+Extension handler that collects all contributions as static data.
+
+** =pushPlugins(plugins)=
+
+Loads plugins and caches the container (useful for hot-reloading).
+
+** =getCachedContainer()=
+
+Returns the cached container from =pushPlugins=.
+
+** =DEFINITIONS=
+
+Key to access the raw bean definitions in the container:
+
+#+BEGIN_SRC javascript
+const container = loadPlugins([myPlugin]);
+console.log(container[DEFINITIONS]); // Raw bean definitions
+#+END_SRC
+
+* Best Practices
+
+1. *Naming Conventions*:
+   - Interface plugins: =i-feature=
+   - Implementation plugins: =p-feature-impl=
+
+2. *Use Fully Qualified Keys*:
+   - Use namespaced keys like ='my-plugin/service'= to avoid collisions
+
+3. *Prefer Contributions*:
+   - Use =contributions= instead of root-level extension keys
+
+4. *Small, Focused Plugins*:
+   - Each plugin should do one thing well
+
+5. *No Cross-Implementation Imports*:
+   - Consumers should only depend on interfaces, not implementations
+
+* License
+
+MIT

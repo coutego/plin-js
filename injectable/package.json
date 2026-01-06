@@ -1,0 +1,26 @@
+{
+  "name": "injectable-js",
+  "version": "0.1.0",
+  "description": "A lightweight IoC container for JavaScript",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./container": "./src/container.js",
+    "./easy": "./src/easy.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "keywords": [
+    "ioc",
+    "dependency-injection",
+    "container",
+    "di"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "vitest": "^1.0.0"
+  }
+}

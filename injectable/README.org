@@ -1,0 +1,225 @@
+* Injectable JS
+
+A lightweight IoC (Inversion of Control) container for JavaScript.
+
+Injectable JS is a port of the Clojure [[https://github.com/example/injectable][injectable]] library. It provides a simple, functional approach to dependency injection that enables local reasoning and testability in your codebase.
+
+** Installation
+
+#+BEGIN_SRC bash
+npm install injectable-js
+#+END_SRC
+
+** Why Dependency Injection?
+
+Dependency injection allows you to write functions that only depend on their arguments, making them easier to reason about and test. Instead of functions reaching out to global state or external services directly, those dependencies are passed in as parameters.
+
+This library makes it easy to:
+- Define components and their dependencies declaratively
+- Wire up complex dependency graphs automatically
+- Override dependencies for testing
+- Avoid global state and improve testability
+
+** Quick Start
+
+#+BEGIN_SRC javascript
+import { createContainer } from 'injectable-js';
+
+const config = {
+  dbUser: 'john-doe',
+  dbPass: 'hunter2',
+  dbConn: [createDbConnection, '@dbUser', '@dbPass'],
+  userRepository: [createUserRepository, '@dbConn'],
+  userService: [createUserService, '@userRepository']
+};
+
+const container = createContainer(config);
+
+// Use the wired-up services
+container.userService.findUser('123');
+#+END_SRC
+
+** Configuration Format
+
+Injectable JS supports several convenient formats for defining beans (components):
+
+*** Simple Values
+
+Any value that isn't a special format is treated as a literal:
+
+#+BEGIN_SRC javascript
+const config = {
+  appName: 'My App',
+  maxRetries: 3,
+  debug: true,
+  settings: { timeout: 5000 }
+};
+#+END_SRC
+
+*** Bean References with @
+
+Use the =@= prefix to reference another bean:
+
+#+BEGIN_SRC javascript
+const config = {
+  baseUrl: 'https://api.example.com',
+  apiUrl: '@baseUrl'  // alias to baseUrl
+};
+#+END_SRC
+
+*** Function Constructors
+
+Use an array with a function as the first element. Arguments starting with =@= are bean references, everything else is a literal:
+
+#+BEGIN_SRC javascript
+const config = {
+  host: 'localhost',
+  port: 3000,
+  // createServer receives the resolved values of host and port
+  server: [createServer, '@host', '@port'],
+  // Mixing bean refs and literals
+  greeting: [(name, punctuation) => `Hello, ${name}${punctuation}`, '@userName', '!']
+};
+#+END_SRC
+
+*** Partial Application with ?
+
+Use =?= as a placeholder to create partially applied functions:
+
+#+BEGIN_SRC javascript
+const config = {
+  dbConn: [createConnection, '@dbConfig'],
+  // Returns a function that takes a query parameter
+  runQuery: [executeQuery, '@dbConn', '?']
+};
+
+const container = createContainer(config);
+// runQuery is a function waiting for the query argument
+container.runQuery('SELECT * FROM users');
+#+END_SRC
+
+Multiple placeholders are supported:
+
+#+BEGIN_SRC javascript
+const config = {
+  format: [(a, b, c) => `${a}-${b}-${c}`, '?', 'MIDDLE', '?']
+};
+
+const container = createContainer(config);
+container.format('LEFT', 'RIGHT');  // Returns 'LEFT-MIDDLE-RIGHT'
+#+END_SRC
+
+*** Literal Values with =
+
+Use =['=', value]= to explicitly mark a value as literal (useful when the value might be confused with other syntax):
+
+#+BEGIN_SRC javascript
+const config = {
+  // This is a literal string, not a bean reference
+  atSymbol: ['=', '@notABeanRef'],
+  // This is a literal array, not a function spec
+  myArray: ['=', [1, 2, 3]]
+};
+#+END_SRC
+
+*** Full Bean Definitions
+
+For advanced cases, you can use the full bean definition format with mutators:
+
+#+BEGIN_SRC javascript
+const config = {
+  counter: {
+    constructor: [() => ({ value: 0 })],
+    mutators: [
+      [(obj, initialValue) => { obj.value = initialValue; }, 'counter', 'initialCount']
+    ]
+  },
+  initialCount: 10
+};
+#+END_SRC
+
+Mutators are called after all beans are constructed, allowing for circular dependencies through setter injection.
+
+** API
+
+*** createContainer(config)
+
+Creates a container from an easy-format configuration object.
+
+#+BEGIN_SRC javascript
+import { createContainer } from 'injectable-js';
+
+const container = createContainer({
+  a: 1,
+  b: [(x) => x * 2, '@a']
+});
+
+console.log(container.b);  // 2
+#+END_SRC
+
+*** create(container) (Advanced)
+
+Lower-level API that creates a container from the core format (with explicit =constructor= arrays):
+
+#+BEGIN_SRC javascript
+import { create } from 'injectable-js/container';
+
+const container = create({
+  a: { constructor: [() => 1] },
+  b: { constructor: [(x) => x * 2, 'a'] }
+});
+#+END_SRC
+
+*** compileContainerSpec(spec) (Advanced)
+
+Compiles an easy-format spec to the core format without creating the container:
+
+#+BEGIN_SRC javascript
+import { compileContainerSpec } from 'injectable-js/easy';
+
+const compiled = compileContainerSpec({
+  a: 1,
+  b: [(x) => x * 2, '@a']
+});
+// Returns: { a: { constructor: [Function] }, b: { constructor: [Function, 'a'] } }
+#+END_SRC
+
+** Error Handling
+
+Injectable JS provides helpful error messages for common issues:
+
+- *Circular dependencies*: Detected and reported with the dependency chain
+- *Missing beans*: Clear error when referencing an undefined bean
+- *Construction errors*: Errors during bean construction include the bean key and definition
+
+** Testing
+
+Override dependencies easily for testing:
+
+#+BEGIN_SRC javascript
+// Production config
+const prodConfig = {
+  db: [createRealDatabase],
+  userRepo: [createUserRepository, '@db']
+};
+
+// Test config - override the database
+const testConfig = {
+  ...prodConfig,
+  db: [createMockDatabase]
+};
+
+const testContainer = createContainer(testConfig);
+#+END_SRC
+
+** Comparison with Other Libraries
+
+Injectable JS is similar in scope to libraries like [[https://github.com/weavejester/integrant][Integrant]] (Clojure) or [[https://github.com/jeffijoe/awilix][Awilix]] (JavaScript), but with a focus on:
+
+- *Minimal API*: Just objects and arrays, no special classes or decorators
+- *Functional style*: Works naturally with plain functions
+- *Explicit dependencies*: All dependencies are visible in the configuration
+
+** License
+
+MIT

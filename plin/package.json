@@ -1,0 +1,34 @@
+{
+  "name": "plin",
+  "version": "1.0.0",
+  "description": "A Data-Driven Plugin Architecture for JavaScript",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./bean-redefs": "./src/bean-redefs.js",
+    "./injectable-plugin": "./src/injectable-plugin.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "example:server": "node examples/server/index.js",
+    "example:browser": "npm run --prefix examples/browser dev",
+    "example:browser:install": "npm install --prefix examples/browser"
+  },
+  "devDependencies": {
+    "vitest": "^1.0.0"
+  },
+  "dependencies": {
+    "pluggable": "file:../pluggable",
+    "injectable": "file:../injectable"
+  },
+  "keywords": [
+    "plugin",
+    "architecture",
+    "dependency-injection",
+    "ioc",
+    "framework"
+  ],
+  "license": "MIT"
+}

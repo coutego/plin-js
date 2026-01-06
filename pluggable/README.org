@@ -1,0 +1,199 @@
+#+TITLE: Pluggable
+#+OPTIONS: author:nil
+
+* What is pluggable
+~Pluggable~ is a nano framework implementing a plugin architecture for JavaScript applications.
+
+~Pluggable~ is very general. It supports the creation of plugin architectures, but
+there is little imposed in how to actually do it. The only requirement is that a
+plugin is an object with a key ~id~ and, optionally, a key ~loader~ pointing to a
+function that can load other plugins later in the list of plugins.
+
+A plugin can optionally refer to dependencies to other plugins (~deps~), which
+then are loaded before the plugin that defines the dependency (but only once).
+Circular dependencies are automatically detected.
+
+Plugins can define "extensions": new keys with arbitrary meanings, which are available 
+to plugins loaded afterwards. 
+An application built in this style is simply a collection of
+plugins, each one having access to the functionality of the plugins defined
+beforehand and defining new functionality and extension points for the plugins
+loaded afterwards. 
+
+There is a special plugin (~root-plugin~) which is loaded by default and offers
+some standard functionality, as the ability to define extension points.
+
+A plugin architecture allows for the initialization code to be completely
+declarative, rather than imperative. By standardizing how the initialization of
+the application code is done, it becomes much easier to reuse code between
+applications.  
+
+* Installation
+
+#+BEGIN_SRC bash
+npm install pluggable
+#+END_SRC
+
+* Usage
+
+#+BEGIN_SRC javascript
+import { loadPlugins, plugin } from 'pluggable';
+
+// Define a plugin
+const myPlugin = plugin({
+  id: 'my-plugin',
+  extensions: [
+    {
+      key: 'routes',
+      handler: (db, vals) => ({ ...db, routes: vals.flat() }),
+      doc: 'Collects route definitions from all plugins'
+    }
+  ],
+  routes: ['/home', '/about']
+});
+
+// Load plugins
+const db = loadPlugins([myPlugin]);
+// db.routes === ['/home', '/about']
+#+END_SRC
+
+* API
+
+** ~plugin(pluginDef)~
+
+Creates and validates a plugin definition.
+
+#+BEGIN_SRC javascript
+const p = plugin({
+  id: 'my-plugin',           // Required: unique identifier
+  deps: [otherPlugin],       // Optional: array of plugin dependencies
+  loader: (db, plugins) => db, // Optional: custom loader function
+  extensions: [...],         // Optional: extension point definitions
+  // ... any other keys for contributions
+});
+#+END_SRC
+
+** ~loadPlugins(plugins, db?)~
+
+Load the plugins into the initial state ~db~ (defaults to ~{}~), returning the modified state.
+
+This function automatically adds the root plugin to the list of plugins
+to be loaded first. All plugins can therefore assume that the root plugin has been loaded.
+
+#+BEGIN_SRC javascript
+const finalState = loadPlugins([plugin1, plugin2], { initial: 'state' });
+#+END_SRC
+
+* Extensions
+
+Extensions are the primary mechanism for plugins to define extension points that other
+plugins can contribute to.
+
+** Defining an Extension
+
+#+BEGIN_SRC javascript
+const routerPlugin = plugin({
+  id: 'router',
+  extensions: [
+    {
+      key: 'routes',           // The key other plugins will contribute to
+      handler: (db, vals) => { // Function to process all contributions
+        return { ...db, routes: vals.flat() };
+      },
+      doc: 'Adds routes to the application',
+      validate: (val) => {     // Optional: validate each contribution
+        return Array.isArray(val) ? null : 'must be an array';
+      }
+    }
+  ]
+});
+#+END_SRC
+
+** Contributing to an Extension
+
+Plugins contribute to extensions by adding the extension key at the root level:
+
+#+BEGIN_SRC javascript
+const aboutPlugin = plugin({
+  id: 'about',
+  deps: [routerPlugin],
+  routes: ['/about', '/contact']  // Contributing to 'routes' extension
+});
+#+END_SRC
+
+* Dependencies
+
+Plugins can declare dependencies on other plugins using the ~deps~ array:
+
+#+BEGIN_SRC javascript
+const p1 = plugin({ id: 'p1' });
+const p2 = plugin({ id: 'p2', deps: [p1] });
+const p3 = plugin({ id: 'p3', deps: [p2] });
+
+// Plugins will be loaded in order: p1, p2, p3
+// regardless of the order passed to loadPlugins
+loadPlugins([p3, p1, p2]);
+#+END_SRC
+
+Circular dependencies are automatically detected and will throw an error.
+
+* Custom Loaders
+
+For advanced use cases, plugins can define custom loaders:
+
+#+BEGIN_SRC javascript
+const customPlugin = plugin({
+  id: 'custom',
+  loader: (db, plugins) => {
+    // db: current state
+    // plugins: remaining plugins (including this one)
+    // Return the new state
+    return { ...db, custom: true };
+  }
+});
+#+END_SRC
+
+* Why
+
+Because it's a lot of fun to develop applications as a series of plugins.
+
+From a less subjective point of view, we have seen repeatedly that, sooner than
+later, an application incurs a "growing tax", where adding new functionality 
+becomes increasingly costly and working with that codebase is painful. 
+
+The standard strategy to deal with this problem is to change projects, jobs or
+career paths. That works for individuals, but normally not for projects or organisations.
+These usually follow the strategy to adopt modularity. A plugin
+architecture is a form of modularity optimised for making application
+extensibility easy. 
+
+All big commercial applications use some kind of plugin architecture. The main
+reason is to allow third party developers to add functionality to the platform
+even without access to the source code. But open source software also usually
+embraces that style, in some cases in a radical style where all the
+functionality of the application is implemented via plugins (e.g. Eclipse).
+
+* How
+
+~Pluggable~ targets the set up of the application state/configuration and stops
+there. It is therefore purely functional. Nevertheless, the constructed
+state/configuration can be arbitrarily rich and contain any kind of elements. 
+
+This nano framework consists of one function that takes an initial
+value for the state and a list of plugins and returns the transformed state.
+Conceptually, ~Pluggable~ is a function ~f~ which takes a collection and an
+initial state and applies each of the plugins to transform the state:
+
+#+BEGIN_SRC javascript
+f(state, plugins) => state
+#+END_SRC
+
+This means that ~Pluggable~ is simply a reducer. 
+
+Its power comes from the fact that every plugin can define its own extension
+points so other plugins can tap into them and also define their own extension
+points.
+
+* License
+
+MIT

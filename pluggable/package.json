@@ -1,0 +1,26 @@
+{
+  "name": "pluggable",
+  "version": "1.0.0",
+  "description": "A nano framework implementing a plugin architecture for JavaScript applications",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./container": "./src/container.js",
+    "./root-plugin": "./src/root-plugin.js"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "vitest": "^1.0.0"
+  },
+  "keywords": [
+    "plugin",
+    "architecture",
+    "framework",
+    "extensible"
+  ],
+  "license": "MIT"
+}
